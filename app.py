@@ -84,6 +84,7 @@ st.markdown(
             color: #145A32 !important;
             text-decoration: none;
             font-weight: 600;
+            margin-top: 8px;
             margin-bottom: 12px;
         }
         .back-link:hover {background: #EDF5EF;}
@@ -98,10 +99,16 @@ if "selected_source" not in st.session_state:
     st.session_state.selected_source = None
 if "last_input_mode" not in st.session_state:
     st.session_state.last_input_mode = None
+if "prediction_result" not in st.session_state:
+    st.session_state.prediction_result = None
 
-top_l, top_r = st.columns([1, 2])
+top_l, top_r = st.columns([1.2, 2])
 with top_l:
-    st.markdown(f'<a class="back-link" href="{CANVA_URL}" target="_self">← กลับไปหน้า Canva</a>', unsafe_allow_html=True)
+    st.link_button("← กลับไปหน้า Canva", CANVA_URL, use_container_width=False)
+    st.markdown(
+        f'<a class="back-link" href="{CANVA_URL}" target="_blank" rel="noopener noreferrer">เปิดหน้า Canva ในแท็บใหม่</a>',
+        unsafe_allow_html=True,
+    )
 with top_r:
     st.caption("โหมดประมวลผล AI แยกหน้า (ซ่อน API Key ด้วย Streamlit Secrets) — คัดกรองเบื้องต้น ไม่ใช่การวินิจฉัยโรค")
 
@@ -168,6 +175,7 @@ with left:
         if st.button("ล้างรูปภาพ", use_container_width=True):
             st.session_state.selected_image = None
             st.session_state.selected_source = None
+            st.session_state.prediction_result = None
             st.rerun()
 
     st.markdown("**บริบทจากขั้นที่ 1–2 (เลือกให้ตรงกับที่กรอกใน Canva)**")
@@ -256,33 +264,11 @@ with right:
                     has_red_flag = ("มีไข้" in symptoms) and any(
                         x in exposures for x in ["เข้าป่า/ทุ่งหญ้า/ไร่", "ถูกไรหรือแมลงกัด", "ทำสวน/พื้นที่รก"]
                     )
-
-                    if is_eschar:
-                        risk_level = "สูง — ควรพบแพทย์วันนี้"
-                        st.markdown(
-                            f"""
-                            <div class="alert-high">
-                                <div style="font-size:1.25rem;font-weight:700;">ความเสี่ยงสูง — ควรพบแพทย์วันนี้</div>
-                                <div style="margin-top:6px;">โมเดลพบลักษณะคล้ายแผลสะเก็ดดำ (Eschar) · ความมั่นใจอ้างอิงภายใน: {conf*100:.1f}%</div>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-                    else:
-                        risk_level = "ไม่พบลักษณะ Eschar เด่นชัด (ประเมินร่วมกับอาการ)"
-                        st.markdown(
-                            f"""
-                            <div class="alert-low">
-                                <div style="font-size:1.25rem;font-weight:700;">ไม่พบลักษณะคล้าย Eschar เด่นชัด</div>
-                                <div style="margin-top:6px;">ยังแยกมะเร็งผิวหนังหรือรอยโรคอื่นจากภาพเดี่ยวไม่ได้ · ความมั่นใจอ้างอิงภายใน: {conf*100:.1f}%</div>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-
-                    if has_red_flag and not is_eschar:
-                        st.warning("แม้ภาพยังไม่พบลักษณะ Eschar เด่นชัด แต่มีไข้ร่วมกับประวัติพื้นที่เสี่ยง แนะนำพบแพทย์เพื่อประเมินเพิ่มเติม")
-
+                    risk_level = (
+                        "สูง — ควรพบแพทย์วันนี้"
+                        if is_eschar
+                        else "ไม่พบลักษณะ Eschar เด่นชัด (ประเมินร่วมกับอาการ)"
+                    )
                     now_str = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y %H:%M")
                     summary_text = (
                         f"สรุปการคัดกรองไข้รากสาดใหญ่ (เบื้องต้น)\n"
@@ -297,18 +283,51 @@ with right:
                         f"เครื่องตรวจวัด: {esp32_status}\n"
                         f"หมายเหตุ: ผลนี้เป็นการคัดกรองเบื้องต้น ไม่ใช่การวินิจฉัยโรค"
                     )
-
-                    st.markdown("**สรุปสำหรับแพทย์ (คัดลอกไปวางในหน้า 4 ของ Canva หรือส่งต่อได้)**")
-                    st.markdown(f'<div class="doctor-box">{summary_text}</div>', unsafe_allow_html=True)
-                    st.download_button(
-                        "ดาวน์โหลดสรุป (.txt)",
-                        data=summary_text.encode("utf-8"),
-                        file_name="scrub_typhus_screening_summary.txt",
-                        mime="text/plain",
-                        use_container_width=True,
-                    )
-
-                    with st.expander("ดูผล JSON ดิบจาก Roboflow (ไว้เช็กคีย์ตอนดีบัก)"):
-                        st.json(raw_data)
+                    st.session_state.prediction_result = {
+                        "is_eschar": is_eschar,
+                        "conf": conf,
+                        "has_red_flag": has_red_flag,
+                        "summary_text": summary_text,
+                        "raw_data": raw_data,
+                    }
                 except Exception as exc:
                     st.error(f"ประเมินผลไม่สำเร็จ: {exc}")
+
+    result = st.session_state.prediction_result
+    if result is not None:
+        if result["is_eschar"]:
+            st.markdown(
+                f"""
+                <div class="alert-high">
+                    <div style="font-size:1.25rem;font-weight:700;">ความเสี่ยงสูง — ควรพบแพทย์วันนี้</div>
+                    <div style="margin-top:6px;">โมเดลพบลักษณะคล้ายแผลสะเก็ดดำ (Eschar) · ความมั่นใจอ้างอิงภายใน: {result["conf"]*100:.1f}%</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f"""
+                <div class="alert-low">
+                    <div style="font-size:1.25rem;font-weight:700;">ไม่พบลักษณะคล้าย Eschar เด่นชัด</div>
+                    <div style="margin-top:6px;">ยังแยกมะเร็งผิวหนังหรือรอยโรคอื่นจากภาพเดี่ยวไม่ได้ · ความมั่นใจอ้างอิงภายใน: {result["conf"]*100:.1f}%</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        if result["has_red_flag"] and not result["is_eschar"]:
+            st.warning("แม้ภาพยังไม่พบลักษณะ Eschar เด่นชัด แต่มีไข้ร่วมกับประวัติพื้นที่เสี่ยง แนะนำพบแพทย์เพื่อประเมินเพิ่มเติม")
+
+        st.markdown("**สรุปสำหรับแพทย์ (คัดลอกไปวางในหน้า 4 ของ Canva หรือส่งต่อได้)**")
+        st.markdown(f'<div class="doctor-box">{result["summary_text"]}</div>', unsafe_allow_html=True)
+        st.download_button(
+            "ดาวน์โหลดสรุป (.txt)",
+            data=result["summary_text"].encode("utf-8"),
+            file_name="scrub_typhus_screening_summary.txt",
+            mime="text/plain",
+            use_container_width=True,
+        )
+
+        with st.expander("ดูผล JSON ดิบจาก Roboflow (ไว้เช็กคีย์ตอนดีบัก)"):
+            st.json(result["raw_data"])
