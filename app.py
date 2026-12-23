@@ -92,6 +92,13 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+if "selected_image" not in st.session_state:
+    st.session_state.selected_image = None
+if "selected_source" not in st.session_state:
+    st.session_state.selected_source = None
+if "last_input_mode" not in st.session_state:
+    st.session_state.last_input_mode = None
+
 top_l, top_r = st.columns([1, 2])
 with top_l:
     st.markdown(f'<a class="back-link" href="{CANVA_URL}" target="_self">← กลับไปหน้า Canva</a>', unsafe_allow_html=True)
@@ -116,16 +123,52 @@ left, right = st.columns([1.15, 1], gap="large")
 
 with left:
     st.markdown(
-        '<div class="card"><b>อัปโหลดภาพจุดที่สงสัย</b><br>'
+        '<div class="card"><b>เลือกรูปภาพจุดที่สงสัย</b><br>'
         '<span style="font-size:0.88rem;color:#4B5563;">ถ่ายให้เห็นแผลและผิวรอบๆ ในแสงเดียวกัน</span></div>',
         unsafe_allow_html=True,
     )
-    uploaded = st.file_uploader("เลือกรูปภาพ (JPG / PNG)", type=["jpg", "jpeg", "png"])
 
-    image = None
-    if uploaded is not None:
-        image = Image.open(uploaded).convert("RGB")
-        st.image(image, caption="ภาพที่เลือกประเมิน", use_container_width=True)
+    input_mode = st.radio(
+        "วิธีรับภาพ",
+        ["อัปโหลดรูปภาพ (JPG / PNG)", "ถ่ายรูปด้วยกล้อง"],
+        horizontal=True,
+    )
+
+    if st.session_state.last_input_mode != input_mode:
+        st.session_state.last_input_mode = input_mode
+        st.session_state.selected_image = None
+        st.session_state.selected_source = None
+
+    if input_mode == "อัปโหลดรูปภาพ (JPG / PNG)":
+        uploaded = st.file_uploader(
+            "เลือกรูปภาพ (JPG / PNG)",
+            type=["jpg", "jpeg", "png"],
+            key="eschar_file_uploader",
+        )
+        if uploaded is not None:
+            st.session_state.selected_image = Image.open(uploaded).convert("RGB")
+            st.session_state.selected_source = f"อัปโหลด: {uploaded.name}"
+    else:
+        camera_photo = st.camera_input(
+            "ถ่ายรูปจุดที่สงสัย",
+            key="eschar_camera_input",
+        )
+        if camera_photo is not None:
+            st.session_state.selected_image = Image.open(camera_photo).convert("RGB")
+            st.session_state.selected_source = "ถ่ายจากกล้อง"
+
+    image = st.session_state.selected_image
+
+    if image is not None:
+        st.image(
+            image,
+            caption=f"ภาพที่เลือกประเมิน ({st.session_state.selected_source})",
+            use_container_width=True,
+        )
+        if st.button("ล้างรูปภาพ", use_container_width=True):
+            st.session_state.selected_image = None
+            st.session_state.selected_source = None
+            st.rerun()
 
     st.markdown("**บริบทจากขั้นที่ 1–2 (เลือกให้ตรงกับที่กรอกใน Canva)**")
     exposures = st.multiselect(
@@ -204,7 +247,7 @@ with right:
 
     if run_btn:
         if image is None:
-            st.warning("กรุณาอัปโหลดรูปจุดที่สงสัยก่อนกดประเมินผล")
+            st.warning("กรุณาอัปโหลดหรือถ่ายรูปจุดที่สงสัยก่อนกดประเมินผล")
         else:
             with st.spinner("กำลังส่งภาพให้โมเดล ResNet18 ประเมิน..."):
                 try:
@@ -244,6 +287,7 @@ with right:
                     summary_text = (
                         f"สรุปการคัดกรองไข้รากสาดใหญ่ (เบื้องต้น)\n"
                         f"วันที่: {now_str}\n"
+                        f"แหล่งที่มาของภาพ: {st.session_state.selected_source or '-'}\n"
                         f"ผล AI (ResNet18): {'พบลักษณะคล้าย Eschar' if is_eschar else 'ไม่พบลักษณะคล้าย Eschar เด่นชัด'} (อ้างอิงภายใน {conf*100:.1f}%)\n"
                         f"ระดับความเสี่ยง: {risk_level}\n"
                         f"ประวัติเสี่ยง: {', '.join(exposures) if exposures else '-'}\n"
