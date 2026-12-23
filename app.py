@@ -8,7 +8,7 @@ import requests
 import streamlit as st
 from PIL import Image
 
-CANVA_URL = "https://www.canva.com/"  # อัปเดตเป็นลิงก์หน้า Canva เดิมภายหลัง
+CANVA_URL = "https://quokka-20mchs.my.canva.site/scrub-typhus"  # อัปเดตเป็นลิงก์หน้า Canva เดิมภายหลัง
 DEFAULT_ROBOFLOW_ENDPOINT = (
     "https://serverless.roboflow.com/030116s-workspace/workflows/"
     "eschar-5-resnet18-t1-veschar-5-resnet18-t1-logic"
